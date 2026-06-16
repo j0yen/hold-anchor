@@ -1,4 +1,5 @@
 //! Read, merge, and write `.cargo/config.toml` for hold-anchor.
+#![allow(clippy::print_stdout)]
 
 use anyhow::{bail, Context, Result};
 use std::path::Path;
@@ -6,7 +7,7 @@ use toml_edit::{DocumentMut, Item, Table, Value};
 
 /// Outcome of an `apply` call.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ApplyOutcome {
+pub(crate) enum ApplyOutcome {
     /// The config already had the correct target-dir.
     AlreadyAnchored,
     /// The config was written (created or updated).
@@ -25,7 +26,7 @@ pub enum ApplyOutcome {
 ///
 /// # Errors
 /// Returns an error on I/O failure or on conflicting target-dir without `--force`.
-pub fn apply(
+pub(crate) fn apply(
     _root: &Path,
     config_path: &Path,
     hold_dir: &Path,
@@ -87,7 +88,7 @@ pub fn apply(
 ///
 /// # Errors
 /// Returns an error on I/O or TOML parse failure.
-pub fn unset(config_path: &Path) -> Result<()> {
+pub(crate) fn unset(config_path: &Path) -> Result<()> {
     if !config_path.exists() {
         println!("unset: config not found, nothing to do");
         return Ok(());
@@ -110,8 +111,7 @@ pub fn unset(config_path: &Path) -> Result<()> {
     let build_empty = doc
         .get("build")
         .and_then(|b| b.as_table())
-        .map(|t| t.is_empty())
-        .unwrap_or(false);
+        .is_some_and(toml_edit::Table::is_empty);
     if build_empty {
         doc.remove("build");
     }
@@ -133,11 +133,10 @@ fn get_target_dir(doc: &DocumentMut) -> Option<String> {
 /// Set `[build] target-dir = val` in a document, creating the table if needed.
 fn set_target_dir(doc: &mut DocumentMut, val: &str) {
     if doc.get("build").is_none() {
-        doc["build"] = Item::Table(Table::new());
+        doc.insert("build", Item::Table(Table::new()));
     }
-    let build = doc["build"].as_table_mut();
-    if let Some(t) = build {
-        t["target-dir"] = toml_edit::value(Value::from(val));
+    if let Some(t) = doc.get_mut("build").and_then(|b| b.as_table_mut()) {
+        t.insert("target-dir", toml_edit::value(Value::from(val)));
     }
 }
 
@@ -152,8 +151,8 @@ fn remove_target_dir(doc: &mut DocumentMut) {
 fn make_doc_with_target_dir(val: &str) -> DocumentMut {
     let mut doc = DocumentMut::new();
     let mut build = Table::new();
-    build["target-dir"] = toml_edit::value(Value::from(val));
-    doc["build"] = Item::Table(build);
+    build.insert("target-dir", toml_edit::value(Value::from(val)));
+    doc.insert("build", Item::Table(build));
     doc
 }
 

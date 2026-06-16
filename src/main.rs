@@ -1,4 +1,4 @@
-//! hold-anchor — establish one shared CARGO_TARGET_DIR for the wintermute fleet.
+//! hold-anchor — establish one shared `CARGO_TARGET_DIR` for the wintermute fleet.
 //!
 //! Writes `<root>/.cargo/config.toml` with `build.target-dir = "<hold>"` so
 //! every `cargo` invocation under `<root>` builds into one directory and
@@ -6,13 +6,12 @@
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use sigpipe;
 
-mod config;
-mod lockcheck;
-mod paths;
-mod status;
-mod verify;
+pub(crate) mod config;
+pub(crate) mod lockcheck;
+pub(crate) mod paths;
+pub(crate) mod status;
+pub(crate) mod verify;
 
 #[derive(Parser)]
 #[command(
@@ -54,8 +53,7 @@ enum Command {
 }
 
 fn main() -> Result<()> {
-    // Safety: reset SIGPIPE to default so broken-pipe prints don't panic.
-    unsafe { sigpipe::reset() };
+    sigpipe::reset();
     let cli = Cli::parse();
 
     let root = paths::resolve_root(cli.root.as_deref())?;

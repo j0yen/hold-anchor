@@ -1,4 +1,5 @@
 //! Concurrency lock-contention caveat for shared target-dir.
+#![allow(clippy::print_stdout)]
 
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::path::Path;
 ///
 /// # Errors
 /// Returns an error if the survey file cannot be read or parsed.
-pub fn print_caveat(survey_path: &Path) -> Result<()> {
+pub(crate) fn print_caveat(survey_path: &Path) -> Result<()> {
     let content = std::fs::read_to_string(survey_path)
         .with_context(|| format!("read survey file {}", survey_path.display()))?;
     let survey: serde_json::Value = serde_json::from_str(&content)
@@ -31,7 +32,7 @@ pub fn print_caveat(survey_path: &Path) -> Result<()> {
         }
         Some(_) => {
             println!(
-                "info: survey reports concurrency ≤ 1; shared target-dir lock contention \
+                "info: survey reports concurrency <= 1; shared target-dir lock contention \
                 is not a concern for this fleet."
             );
         }

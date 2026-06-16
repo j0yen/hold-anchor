@@ -1,4 +1,5 @@
 //! Read-only status report for hold-anchor.
+#![allow(clippy::print_stdout)]
 
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -8,7 +9,7 @@ use toml_edit::DocumentMut;
 ///
 /// # Errors
 /// Returns an error on I/O or TOML parse failure.
-pub fn print_status(root: &Path, config_path: &Path) -> Result<()> {
+pub(crate) fn print_status(root: &Path, config_path: &Path) -> Result<()> {
     if !config_path.exists() {
         println!("anchored: false");
         println!("config: {} (not found)", config_path.display());
@@ -82,17 +83,23 @@ fn dir_size(dir: &Path) -> Option<u64> {
     Some(total)
 }
 
-/// Format bytes into human-readable string.
+/// Format bytes into human-readable string using integer arithmetic only.
 fn format_size(bytes: u64) -> String {
     const GIB: u64 = 1024 * 1024 * 1024;
     const MIB: u64 = 1024 * 1024;
     const KIB: u64 = 1024;
     if bytes >= GIB {
-        format!("{:.1} GiB", bytes as f64 / GIB as f64)
+        let whole = bytes / GIB;
+        let frac = (bytes % GIB) * 10 / GIB;
+        format!("{whole}.{frac} GiB")
     } else if bytes >= MIB {
-        format!("{:.1} MiB", bytes as f64 / MIB as f64)
+        let whole = bytes / MIB;
+        let frac = (bytes % MIB) * 10 / MIB;
+        format!("{whole}.{frac} MiB")
     } else if bytes >= KIB {
-        format!("{:.1} KiB", bytes as f64 / KIB as f64)
+        let whole = bytes / KIB;
+        let frac = (bytes % KIB) * 10 / KIB;
+        format!("{whole}.{frac} KiB")
     } else {
         format!("{bytes} B")
     }

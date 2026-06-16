@@ -1,0 +1,115 @@
+{
+  "schema": "autobuilder.intent_card.v1",
+  "prd_source": "/home/jsy/wintermute/autobuilder/PRD-hold-anchor.md",
+  "root_motivation": "Eliminate redundant dependency builds across the 190-repo wintermute fleet by writing a shared cargo target-dir config that is idempotent, conflict-safe, and self-verifying — so the union of built deps lands on disk once rather than 190× over.",
+  "user_persona": "Joe Yen, wintermute fleet owner on a resource-constrained laptop, running cargo in ≥10 crates/week; wants shared build cache without touching per-repo files.",
+  "intent_slug": "hold-anchor",
+  "unfakeable_metric": {
+    "name": "acceptance_tests_passing",
+    "lower_is_better": false,
+    "harness_command": "cargo test --workspace 2>&1 | grep -E '^test result' | awk '{print $4}'",
+    "target": 9
+  },
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "level": "MUST",
+      "description": "`hold-anchor --help` lists `apply`, `status`, `unset` subcommands; exits 0.",
+      "test": "tests/acceptance_ac1.rs::test_help_lists_subcommands"
+    },
+    {
+      "id": "AC2",
+      "level": "MUST",
+      "description": "`apply` against a fixture root with no `.cargo/config.toml` creates `<root>/.cargo/config.toml` containing `[build] target-dir = \"<hold>\"` and creates the hold dir; exits 0.",
+      "test": "tests/acceptance_ac2.rs::test_apply_creates_config"
+    },
+    {
+      "id": "AC3",
+      "level": "MUST",
+      "description": "Running `apply` a second time reports `already-anchored` and leaves the config file byte-identical (idempotent).",
+      "test": "tests/acceptance_ac3.rs::test_apply_idempotent"
+    },
+    {
+      "id": "AC4",
+      "level": "MUST",
+      "description": "`apply` against a root with a *different* `build.target-dir` exits non-zero with a conflict message and leaves the file unchanged; `--force` overwrites and exits 0.",
+      "test": "tests/acceptance_ac4.rs::test_apply_conflict_and_force"
+    },
+    {
+      "id": "AC5",
+      "level": "MUST",
+      "description": "`apply` preserves unrelated pre-existing keys in `config.toml` (e.g. `[net]` or `[registries]` table).",
+      "test": "tests/acceptance_ac5.rs::test_apply_preserves_other_keys"
+    },
+    {
+      "id": "AC6",
+      "level": "MUST",
+      "description": "`verify` reports effective target-dir resolves to the hold when run from a fixture crate beneath the anchored root (real `cargo` invocation).",
+      "test": "tests/acceptance_ac6.rs::test_verify_real_cargo"
+    },
+    {
+      "id": "AC7",
+      "level": "MUST",
+      "description": "`status` on anchored root reports `anchored: true`, hold path, size; on un-anchored root reports `anchored: false`. Exits 0 in both.",
+      "test": "tests/acceptance_ac7.rs::test_status_anchored_and_unanchored"
+    },
+    {
+      "id": "AC8",
+      "level": "MUST",
+      "description": "`unset` removes only `target-dir` key (other keys preserved), is idempotent, does not delete hold dir or its contents.",
+      "test": "tests/acceptance_ac8.rs::test_unset_removes_key_only"
+    },
+    {
+      "id": "AC9",
+      "level": "SHOULD",
+      "description": "With `--survey <hold-survey.json>` passed, `apply` echoes the concurrency/lock-contention caveat sourced from that JSON.",
+      "test": "tests/acceptance_ac9.rs::test_survey_caveat_output"
+    }
+  ],
+  "scope": [
+    "Write and manage ~/.cargo/config.toml `build.target-dir` key at a given root",
+    "Verify cargo actually picks up the config via real `cargo` invocation",
+    "Report status (anchored/unanchored, hold size)",
+    "Unset target-dir key idempotently without deleting hold contents",
+    "Warn about parallel-build lock contention from survey JSON"
+  ],
+  "non_goals": [
+    "Does not delete or migrate any existing target/ directories (that is hold-migrate's job)",
+    "Does not manage multiple roots simultaneously (one root per invocation)",
+    "Does not set CARGO_TARGET_DIR in any shell config or environment file",
+    "Does not interact with sccache or any build cache overlay",
+    "Does not monitor or watch for config changes after apply"
+  ],
+  "hard_constraints": {
+    "rust_edition": "2024",
+    "target_kind": "cli",
+    "deny_unsafe": true,
+    "max_deps": 8,
+    "msrv": "1.85",
+    "additional": {}
+  },
+  "five_whys_trace": [
+    {
+      "why": 1,
+      "q": "Why does wintermute need a shared cargo target dir?",
+      "a": "190 repos each build their own deps into target/, resulting in massive duplication of compiled artifacts."
+    },
+    {
+      "why": 2,
+      "q": "Why is duplication a problem?",
+      "a": "The laptop has limited disk and CI is slow; rebuilding the same dep 190 times wastes both."
+    },
+    {
+      "why": 3,
+      "q": "Why not just set CARGO_TARGET_DIR in the environment?",
+      "a": "Shell env doesn't persist across terminals, cron jobs, or systemd units; a cargo config.toml in the root survives all invocation contexts."
+    }
+  ],
+  "ambiguities_resolved": [
+    {
+      "question": "Should verify use cargo metadata or cargo config get?",
+      "resolution": "Use `cargo config get build.target-dir` (stable, direct) inside a temp fixture crate under the anchored root — clearest signal."
+    }
+  ],
+  "created_at": "2026-06-16T00:00:00Z"
+}
